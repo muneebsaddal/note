@@ -5,7 +5,6 @@ cd "$(dirname "$0")"
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild -project note.xcodeproj -scheme note -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
 P=build/Build/Products/Release/note.app
-codesign -f -s - --entitlements noteWidget.entitlements "$P/Contents/PlugIns/noteWidget.appex"
 codesign -f -s - --entitlements note.entitlements "$P"
 pkill -x note || true
 rm -rf /Applications/note.app

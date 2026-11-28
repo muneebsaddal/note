@@ -6,37 +6,47 @@ import SwiftUI
 struct NoteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
 
-    // Settings is only here so SwiftUI supplies the Edit menu (copy, paste, undo).
+    // Settings is only here so SwiftUI supplies the main menu (copy, paste, undo, Format).
     var body: some Scene {
         Settings { EmptyView() }
-            .commands { CommandGroup(replacing: .appSettings) {} }
+            .commands {
+                CommandGroup(replacing: .appSettings) {}
+                CommandGroup(replacing: .printItem) {
+                    Button("Print…") { delegate.printNote() }.keyboardShortcut("p")
+                }
+                CommandMenu("Format") { FormatMenu(model: delegate.model, shortcuts: true) }
+            }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static private(set) var shared: AppDelegate!
 
+    let model = NotesModel()
+    private let printer = Printer()
     private var window: NSWindow!
     private var statusItem: NSStatusItem!
     private var hotKey: EventHotKeyRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
+        // Always true black, whatever the system appearance.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
 
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 320),
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.backgroundColor = NSColor(name: nil) {
-            $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .black : .white
-        }
-        window.contentView = NSHostingView(rootView: NoteView())
+        window.backgroundColor = .black
+        let host = NSHostingController(rootView: NoteView(model: model))
+        host.sceneBridgingOptions = [.toolbars] // lets the view's toolbar buttons reach this window
+        window.contentViewController = host
+        window.setContentSize(NSSize(width: 960, height: 560))
         window.center()
-        window.setFrameAutosaveName("Note")
+        window.setFrameAutosaveName("Notes")
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.target = self
@@ -52,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         show()
         return true
+    }
+
+    func printNote() {
+        guard let url = model.selection else { return }
+        printer.print(model.text(url), in: window)
     }
 
     @objc func toggle() {
